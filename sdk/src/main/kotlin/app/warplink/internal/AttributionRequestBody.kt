@@ -2,25 +2,24 @@ package app.warplink.internal
 
 import org.json.JSONObject
 
-private const val MAX_INSTALL_REFERRER_LENGTH = 512
+private const val MAX_INSTALL_REFERRER_LENGTH = 16_384
 
 /**
  * The JSON body of `POST /attribution/match`.
  *
- * [isReinstall] is a flag only: a reinstall is still an install and is still
- * attributed, so it is never a reason to skip the request. It is set for every
- * match path.
+ * [isReinstall] describes the install on every match path. A reinstall still
+ * qualifies for attribution.
  *
- * Signals ride alongside the referrer. When the referrer names a deleted or
- * foreign link, the server's cascade falls through to the raw signals in this
- * same body; a body carrying nothing but the referrer loses the install for
- * good. `fingerprint_version` is required on every request and must describe
- * what was actually sent, so it is only `basic` when there is nothing else.
+ * When the parsed link belongs to another organization or was deleted, the
+ * server can fall back to the device signals in the same request. The
+ * fingerprint version identifies which signals the request contains.
  *
- * [installationId] rides on every match request. [attemptNumber] only on the
- * deferred check's, which counts its launches. [installReferrer] is the Play
- * referrer whole, next to `referrer`, which stays the parsed link id. It is
- * trimmed to the server's 512 characters and left out when empty.
+ * [sdkPlatform] identifies Android or its [HostWrapper]. Deferred checks send
+ * [attemptNumber] to count launches that issued a request.
+ *
+ * [referrer] carries the parsed link id. [installReferrer] preserves Play's
+ * encoding so the server can read campaign data. Trim outer whitespace, omit
+ * blank values and keep up to 16,384 characters to match the server limit.
  */
 internal fun buildAttributionRequestBody(
     packageName: String?,
@@ -31,17 +30,17 @@ internal fun buildAttributionRequestBody(
     isReinstall: Boolean,
     recoveryToken: String?,
     tetherCode: String?,
+    sdkPlatform: String,
     installationId: String? = null,
     attemptNumber: Int? = null,
     installReferrer: String? = null,
 ): JSONObject {
     val body = JSONObject()
     body.put("platform", "android")
+    body.put("sdk_platform", sdkPlatform)
     body.put("sdk_version", sdkVersion)
     body.put("is_reinstall", isReinstall)
-    // Omitted rather than sent empty: the server rejects an empty value, which
-    // would fail the whole request instead of falling back to the org-wide
-    // lookup.
+    // A missing package name allows an organization-wide lookup. An empty one fails validation.
     if (!packageName.isNullOrEmpty()) {
         body.put("app_package_name", packageName)
     }
@@ -65,7 +64,6 @@ internal fun buildAttributionRequestBody(
     }
     if (tetherCode != null) {
         body.put("tether_code", tetherCode)
-        body.put("sdk_platform", "android")
     }
     if (signals != null) {
         putFingerprintSignals(body, signals)
@@ -75,14 +73,9 @@ internal fun buildAttributionRequestBody(
     return body
 }
 
-/**
- * Raw-signals enriched path: only accept_language + timezone. User-Agent and
- * screen dimensions were dropped from the server match key, since they
- * never match between the browser (click) and the native app (install).
- */
 private fun putFingerprintSignals(body: JSONObject, signals: DeviceSignals) {
     body.put("accept_language", signals.acceptLanguage)
-    // Offset stays for servers that have not shipped zone-name matching.
+    // Servers without IANA zone matching use the offset.
     body.put("timezone_offset", signals.timezoneOffset)
     if (signals.timezone.isNotEmpty()) {
         // The IANA zone carries far more entropy than the offset and does

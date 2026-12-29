@@ -15,7 +15,7 @@ object WarpLink
 #### `SDK_VERSION`
 
 ```kotlin
-val SDK_VERSION: String // "1.4.1"
+val SDK_VERSION: String // "1.5.0"
 ```
 
 The current SDK version string.
@@ -198,6 +198,7 @@ Check for a deferred deep link on first launch. Returns `null` in the success ca
 - `WarpLinkError.NetworkError(cause)`: Network request failed
 - `WarpLinkError.ServerError(statusCode, message)`: API returned an error
 - `WarpLinkError.InvalidApiKey`: SDK key rejected by server
+- `WarpLinkError.KeyAppMismatch`: SDK key is tied to a different app
 - `WarpLinkError.DecodingError(cause)`: Response parsing failed
 
 **Example:**
@@ -387,8 +388,8 @@ data class WarpLinkDeepLink(
 | `matchConfidence` | `Double?` | The confidence score of the attribution match (0.0 to 1.0). |
 | `matchGuaranteed` | `Boolean` | `true` only when the match was deterministic. Use it, like `matchConfidence`, to pick the destination to route to, not as a credential: a probabilistic match is an estimate from device signals, namely the IP address and language, with time zone when available, so use it to route the user, not to identify them. Authenticate the user and check authorization separately before anything sensitive. |
 | `attributionId` | `String?` | A stable id for this attribution. Null when the server did not send one. |
-| `matchMethod` | `MatchMethod?` | How the match was made: `INSTALL_TOKEN`, `ANDROID_REFERRER`, `DEVICE_ID`, `LINK_OPEN` or `PROBABILISTIC`. Null for a value this SDK does not know. |
-| `evidenceClass` | `EvidenceClass?` | `EXACT`, `ESTIMATED` or `LEGACY_LINK`. A match made from a link id alone is `LEGACY_LINK` with method `LINK_OPEN`; the SDK never upgrades it to a token-backed match. |
+| `matchMethod` | `MatchMethod?` | How the match was made: `INSTALL_TOKEN`, `ANDROID_REFERRER`, `REFERRER`, `DEVICE_ID`, `LINK_OPEN` or `PROBABILISTIC`. `REFERRER` is a plain link ID from the Play install referrer. Null for a value this SDK does not know. |
+| `evidenceClass` | `EvidenceClass?` | `EXACT`, `ESTIMATED` or `LEGACY_LINK`. A plain link id match from the Play install referrer is `LEGACY_LINK` with method `REFERRER`. `LINK_OPEN` is an app open by someone who already has the app, with a token and no click id. The SDK never upgrades it to a token-backed match. |
 | `replayState` | `ReplayState?` | `ORIGINAL` for the first read of the match, `REPLAYED` for a later one. |
 | `capturedParams` | `Map<String, Any>` | The allowed parameters captured when the link was tapped. Empty when there are none. |
 | `tappedAt` | `String?` | When the link was tapped, as the server wrote it. |
@@ -454,6 +455,7 @@ sealed class WarpLinkError(
 | `NotConfigured` | SDK used before `configure()` was called. |
 | `InvalidApiKeyFormat` | SDK key format is invalid (must be `wl_live_` or `wl_test_` + 32 alphanumeric characters). Reported to `onLink` and logged; `configure()` does **not** throw. |
 | `InvalidApiKey` | SDK key was rejected by the server. It was revoked, mistyped, or is an API key. |
+| `KeyAppMismatch` | The SDK key is valid but tied to a different app. Use the SDK key created for this app. |
 | `NetworkError(cause: Throwable)` | Network request failed with an underlying cause. |
 | `ServerError(statusCode: Int, message: String)` | API returned an error response. A refused or expired referral invitation is a `ServerError` with status `400` and a message that says how to reopen the invitation. An invitation the server cannot confirm yet is status `503` with a try again message. |
 | `InvalidUrl` | The URI is not a recognized WarpLink App Link (host is not `aplnk.to` or a verified custom domain). |
@@ -469,6 +471,7 @@ result.onFailure { error ->
         is WarpLinkError.NotConfigured -> { /* Call configure() first */ }
         is WarpLinkError.InvalidApiKeyFormat -> { /* Check key format */ }
         is WarpLinkError.InvalidApiKey -> { /* Regenerate key */ }
+        is WarpLinkError.KeyAppMismatch -> { /* Use the SDK key created for this app */ }
         is WarpLinkError.NetworkError -> { /* Retry with backoff */ }
         is WarpLinkError.ServerError -> { /* Log statusCode and message */ }
         is WarpLinkError.InvalidUrl -> { /* Not a WarpLink URL */ }

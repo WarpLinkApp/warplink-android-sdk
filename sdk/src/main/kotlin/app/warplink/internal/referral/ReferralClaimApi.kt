@@ -5,6 +5,7 @@ import app.warplink.WarpLinkError
 import app.warplink.internal.ApiClient
 import app.warplink.internal.BoundedAttempt
 import app.warplink.internal.Cancellable
+import app.warplink.internal.keyRefusalFor
 import app.warplink.internal.unexpectedStatus
 import app.warplink.referral.ReferralClaimStatus
 import java.io.BufferedReader
@@ -42,6 +43,8 @@ internal fun ApiClient.claimReferral(
                 conn.disconnect()
             }
         } catch (e: Exception) {
+            // Any failure, a runtime exception from the connection included,
+            // must still reach the callback as a network error.
             Result.failure(WarpLinkError.NetworkError(e))
         }
         val settled = attempt.settle(result)
@@ -55,7 +58,7 @@ private fun claimResult(
     onTokenRefused: () -> Unit,
 ): Result<ReferralClaimResult> = when (conn.responseCode) {
     200 -> Result.success(ReferralClaimDecoder.decode(readBody(conn)))
-    401, 403 -> Result.failure(WarpLinkError.InvalidApiKey)
+    401, 403 -> Result.failure(keyRefusalFor(conn))
     else -> {
         val failure = conn.referralFailureOrNull() ?: unexpectedStatus(conn)
         if (ReferralMessages.isInvitationRefusal(failure)) {

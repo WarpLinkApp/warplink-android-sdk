@@ -3,6 +3,7 @@ package app.warplink.internal
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.warplink.LoopbackJsonServer
+import app.warplink.WarpLink
 import app.warplink.internal.referral.ReferralFixtures
 import org.json.JSONObject
 import org.junit.After
@@ -42,7 +43,8 @@ class DeferredRequestFieldsTest {
 
         val sent = body(server)
         assertEquals(1, sent.getInt("attempt_number"))
-        assertEquals(sent.getString("installation_id"), UUID.fromString(sent.getString("installation_id")).toString())
+        val installationId = sent.getString("installation_id")
+        assertEquals(installationId, UUID.fromString(installationId).toString())
     }
 
     @Test
@@ -87,7 +89,7 @@ class DeferredRequestFieldsTest {
     @Test
     fun `WL-S58 a match request from a redeem carries the installation id but no attempt number`() {
         val body = ApiClient(LIVE_KEY, "http://127.0.0.1:1").buildAttributionBody(
-            signals = null, sdkVersion = "1.4.1", deviceId = null, referrer = null,
+            signals = null, sdkVersion = WarpLink.SDK_VERSION, deviceId = null, referrer = null,
             installationId = UUID.randomUUID().toString(),
         )
 
@@ -102,6 +104,7 @@ class DeferredRequestFieldsTest {
         device.launch(server, referrer = ORGANIC)
 
         val sent = body(server)
+        assertEquals(WarpLink.SDK_VERSION, sent.getString("sdk_version"))
         assertEquals(ORGANIC, sent.getString("install_referrer"))
         assertFalse(sent.has("referrer"), "this referrer names no WarpLink link")
         assertTrue(sent.has("accept_language"), "the raw signals still ride along")
@@ -144,14 +147,39 @@ class DeferredRequestFieldsTest {
     }
 
     @Test
-    fun `WL-S73 the body trims the referrer, cuts it to 512 characters and omits an empty one`() {
+    fun `WL-S73 a long percent-encoded campaign reaches the match request intact`() {
+        val server = device.answering()
+        val prefix = "utm_content=%7B%22campaign%22%3A%22a+b%2Bc%26"
+        val suffix = "%22%7D"
+        val encoded = prefix.padEnd(10_000 - suffix.length, 'x') + suffix
+
+        device.launch(server, referrer = "  $encoded\n")
+
+        val sent = body(server).getString("install_referrer")
+        assertEquals(10_000, sent.length)
+        assertTrue(sent == encoded, "The SDK must preserve percent escapes, plus signs and the full campaign")
+    }
+
+    @Test
+    fun `WL-S73 a 20000 character referrer keeps its first 16384 characters`() {
+        val server = device.answering()
+        val prefix = "utm_campaign=".padEnd(16_384, 'a')
+
+        device.launch(server, referrer = prefix.padEnd(20_000, 'b'))
+
+        val sent = body(server).getString("install_referrer")
+        assertEquals(16_384, sent.length)
+        assertTrue(sent == prefix, "The SDK must keep the start of the referrer")
+    }
+
+    @Test
+    fun `WL-S73 the body trims the referrer and omits an empty one`() {
         val client = ApiClient(LIVE_KEY, "http://127.0.0.1:1")
         fun sent(value: String?) = client.buildAttributionBody(
-            signals = null, sdkVersion = "1.4.1", deviceId = null, referrer = null, installReferrer = value,
+            signals = null, sdkVersion = WarpLink.SDK_VERSION, deviceId = null, referrer = null, installReferrer = value,
         )
 
         assertEquals("utm_medium=organic", sent("  utm_medium=organic\n").getString("install_referrer"))
-        assertEquals(512, sent("a".repeat(600)).getString("install_referrer").length)
         assertFalse(sent("   ").has("install_referrer"))
         assertFalse(sent(null).has("install_referrer"))
     }

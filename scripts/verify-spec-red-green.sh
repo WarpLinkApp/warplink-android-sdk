@@ -126,6 +126,9 @@ SPECS=(
 "WL-S75|internal/DeferredCheckCoordinator.kt|app.warplink.internal.DeferredCheckOutcomeLogTest|            if (waiting != null) logOutcome(inputs)|            logOutcome(inputs)"
 "WL-S75|internal/DeferredCheckCoordinator.kt|app.warplink.internal.DeferredCheckOutcomeLogTest|inputs.logger, decision.sendRawSignals)|inputs.logger, false)"
 "WL-S75|internal/DeferredCheckStatusReader.kt|app.warplink.internal.DeferredCheckOutcomeLogTest|.truncatedTo(ChronoUnit.SECONDS)|"
+# A key tied to another app is its own error, and every request names its SDK.
+"WL-S76|internal/ApiRefusals.kt|app.warplink.internal.KeyAppMismatchTest|    val mismatch = conn.responseCode == 403 && conn.readErrorBody().code == KEY_APP_MISMATCH|    val mismatch = false"
+"WL-S77|internal/AttributionRequestBody.kt|app.warplink.internal.SdkPlatformOnTheWireTest|    body.put(\"sdk_platform\", sdkPlatform)|    // defect reintroduced: no sdk_platform"
 )
 
 WANTED=("$@")

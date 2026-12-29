@@ -7,7 +7,12 @@ package app.warplink.referral
 enum class MatchMethod(val wireValue: String) {
     /** A single-use recovery token the install carried. */
     INSTALL_TOKEN("install_token"),
+
+    /** An invitation token the Play install referrer carried. */
     ANDROID_REFERRER("android_referrer"),
+
+    /** A plain link id the Play install referrer carried, with no token behind it. */
+    REFERRER("referrer"),
     DEVICE_ID("device_id"),
 
     /** The app was opened from the link on a device that already had it. */
@@ -15,18 +20,8 @@ enum class MatchMethod(val wireValue: String) {
     PROBABILISTIC("probabilistic");
 
     companion object {
-        private const val SERVER_REFERRER = "referrer"
-
-        /**
-         * The method for [value], or null for one this SDK does not know. The
-         * server names the install referrer match `referrer`, and rows from
-         * before that name carry `android_referrer`. Both give [ANDROID_REFERRER].
-         */
+        /** The method for [value], or null for one this SDK does not know. */
         fun fromWireValue(value: String?): MatchMethod? =
-            if (value == SERVER_REFERRER) {
-                ANDROID_REFERRER
-            } else {
-                entries.firstOrNull { it.wireValue == value }
-            }
+            entries.firstOrNull { it.wireValue == value }
     }
 }

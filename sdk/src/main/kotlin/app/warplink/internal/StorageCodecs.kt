@@ -18,6 +18,8 @@ internal fun readDomains(prefs: SharedPreferences): List<String> {
         (0 until array.length())
             .mapNotNull { array.optStringOrNull(it) }
     } catch (_: Exception) {
+        // Silent on purpose: a bad cache entry reads as empty.
+        // A later successful validation with domains can replace it.
         emptyList()
     }
 }
@@ -34,6 +36,7 @@ internal fun readCachedAttribution(prefs: SharedPreferences): WarpLinkDeepLink? 
     return try {
         deserializeDeepLink(JSONObject(json))
     } catch (_: Exception) {
+        // Silent on purpose: a bad cache entry reads as no match and the next write replaces it.
         null
     }
 }

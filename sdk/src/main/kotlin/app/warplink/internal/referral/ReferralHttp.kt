@@ -31,7 +31,6 @@ internal object ReferralHttp {
         message: String?,
         retryAfterSeconds: Double?,
     ): WarpLinkError = when {
-        status == 401 || status == 403 -> WarpLinkError.InvalidApiKey
         status == ReferralMessages.REFUSAL_STATUS -> refusal(code, message)
         status == ReferralMessages.PENDING_STATUS && code == TOKEN_PENDING_CODE ->
             WarpLinkError.ServerError(status, ReferralMessages.PENDING_INVITATION, retryAfterSeconds)

@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.5.0] - 2026-12-29
+
+### Added
+
+- **`WarpLinkError.KeyAppMismatch`.** A `403` with the code `KEY_APP_MISMATCH`
+  now has its own error. Before, it was reported as `InvalidApiKey`, which sent
+  you to check a key that was valid. The SDK key is tied to a different app: use
+  the SDK key created for this app. It applies to the deferred check, a pasted
+  invitation and a referral claim. A `403` with any other code, and every `401`,
+  still reports `InvalidApiKey`. Add the new subclass to any exhaustive `when`
+  over `WarpLinkError`.
+- **`WarpLink.declareHostWrapper(name)`.** For the React Native and Flutter
+  plugins. It names the plugin that hosts the SDK. Not for apps.
+
+### Changed
+
+- The SDK sends up to 16,384 characters of the Google Play install referrer.
+  This keeps long, encoded campaign details intact for attribution.
+- `MatchMethod` has a new value, `REFERRER`. A match that the server stored as
+  `referrer` (a plain link ID from the Play install referrer) no longer reads
+  as `ANDROID_REFERRER`, which now means an invitation token only. A `when`
+  over `MatchMethod` needs a branch for `REFERRER`.
+
+### Fixed
+
+- Every attribution request now carries `sdk_platform`. It was sent only with a
+  Tether test code, so requests from React Native and Flutter apps on Android
+  could not be told apart from native Android.
+
 ## [1.4.1] - 2026-11-22
 
 ### Changed

@@ -55,6 +55,15 @@ class ReferralClaimErrorsTest : ReferralClaimTestBase() {
     }
 
     @Test
+    fun `WL-S76 a claim refused for another app is its own error`() {
+        val body = """{"error":{"code":"KEY_APP_MISMATCH","message":"wrong app"}}"""
+
+        val error = claim(stub(Reply(403, body))).exceptionOrNull()
+
+        assertIs<WarpLinkError.KeyAppMismatch>(error)
+    }
+
+    @Test
     fun `WL-S45 a network failure is an error`() {
         val server = track(LoopbackJsonServer("{}"))
         server.close()

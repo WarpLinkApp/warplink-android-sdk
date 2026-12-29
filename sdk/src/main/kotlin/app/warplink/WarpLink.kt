@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.VisibleForTesting
+import app.warplink.internal.HostWrapper
 import app.warplink.internal.RetrySettings
 import app.warplink.internal.UriParser
 import app.warplink.internal.onMainThread
@@ -190,6 +191,19 @@ object WarpLink {
     val lastTetherTestReceipt: String?
         get() = runtime.tetherTestReceipt
 
+    /**
+     * Names the cross-platform SDK that hosts this one, so attribution requests
+     * report `react-native` or `flutter` as their `sdk_platform` instead of
+     * `android`. Call it before [configure].
+     *
+     * It belongs to the React Native and Flutter plugins, not to an app. Any
+     * other name is ignored and the platform stays `android`.
+     */
+    fun declareHostWrapper(name: String) = HostWrapper.declare(name)
+
     @VisibleForTesting
-    internal fun reset() = runtime.reset()
+    internal fun reset() {
+        runtime.reset()
+        HostWrapper.reset()
+    }
 }

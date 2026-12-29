@@ -80,7 +80,7 @@ import com.google.firebase.dynamiclinks.PendingDynamicLinkData
 
 ```kotlin
 dependencies {
-    implementation("app.warplink:sdk:1.4.1")
+    implementation("app.warplink:sdk:1.5.0")
 }
 ```
 

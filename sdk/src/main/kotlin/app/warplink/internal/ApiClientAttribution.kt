@@ -57,9 +57,7 @@ internal fun ApiClient.matchAttribution(
                 ))
                 when (conn.responseCode) {
                     200 -> Result.success(parseAttribution(readResponse(conn)))
-                    401, 403 -> Result.failure(
-                        WarpLinkError.InvalidApiKey
-                    )
+                    401, 403 -> Result.failure(keyRefusalFor(conn))
                     else -> Result.failure(
                         conn.referralFailureOrNull() ?: unexpectedStatus(conn)
                     )

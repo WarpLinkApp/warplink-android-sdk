@@ -17,6 +17,15 @@ sealed class WarpLinkError(
         "API key is invalid or has been revoked."
     )
 
+    /**
+     * The API key is valid but tied to a different app than the one making the
+     * request. Use the SDK key created for this app.
+     */
+    data object KeyAppMismatch : WarpLinkError(
+        "This SDK key belongs to a different app. " +
+            "Use the SDK key created for this app, under Keys > SDK keys in the dashboard."
+    )
+
     class NetworkError(cause: Throwable) : WarpLinkError(
         "Network request failed: ${cause.localizedMessage}",
         cause

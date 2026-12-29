@@ -47,12 +47,15 @@ internal class InstallReferrerReader(
 
         var callbackInvoked = false
         val lock = Any()
+        // True for exactly one caller: whichever outcome arrives first owns the callback.
+        fun claimCallback(): Boolean = synchronized(lock) {
+            if (callbackInvoked) return false
+            callbackInvoked = true
+            true
+        }
 
         val timeoutRunnable = Runnable {
-            synchronized(lock) {
-                if (callbackInvoked) return@Runnable
-                callbackInvoked = true
-            }
+            if (!claimCallback()) return@Runnable
             degraded("Play Store did not respond within ${TIMEOUT_MS}ms")
             safeEndConnection(client)
             callback(Result.success(null))
@@ -61,47 +64,35 @@ internal class InstallReferrerReader(
         mainHandler.postDelayed(timeoutRunnable, TIMEOUT_MS)
 
         try {
-            client.startConnection(
-                object : InstallReferrerStateListener {
-                    override fun onInstallReferrerSetupFinished(
-                        responseCode: Int
-                    ) {
-                        mainHandler.removeCallbacks(timeoutRunnable)
-                        synchronized(lock) {
-                            if (callbackInvoked) return
-                            callbackInvoked = true
-                        }
-                        val read = handleResponse(
-                            responseCode, client
-                        )
-                        safeEndConnection(client)
-                        mainHandler.post {
-                            callback(Result.success(read))
-                        }
-                    }
-
-                    override fun onInstallReferrerServiceDisconnected() {
-                        mainHandler.removeCallbacks(timeoutRunnable)
-                        synchronized(lock) {
-                            if (callbackInvoked) return
-                            callbackInvoked = true
-                        }
-                        degraded("service disconnected before responding")
-                        mainHandler.post {
-                            callback(Result.success(null))
-                        }
-                    }
-                }
-            )
+            client.startConnection(setupListener(client, timeoutRunnable, ::claimCallback, callback))
         } catch (e: Exception) {
             mainHandler.removeCallbacks(timeoutRunnable)
-            synchronized(lock) {
-                if (callbackInvoked) return
-                callbackInvoked = true
-            }
+            if (!claimCallback()) return
             degraded("connection could not be started (${e.javaClass.simpleName})")
             safeEndConnection(client)
             callback(Result.success(null))
+        }
+    }
+
+    private fun setupListener(
+        client: InstallReferrerClient,
+        timeoutRunnable: Runnable,
+        claimCallback: () -> Boolean,
+        callback: (Result<ReferrerRead?>) -> Unit
+    ) = object : InstallReferrerStateListener {
+        override fun onInstallReferrerSetupFinished(responseCode: Int) {
+            mainHandler.removeCallbacks(timeoutRunnable)
+            if (!claimCallback()) return
+            val read = handleResponse(responseCode, client)
+            safeEndConnection(client)
+            mainHandler.post { callback(Result.success(read)) }
+        }
+
+        override fun onInstallReferrerServiceDisconnected() {
+            mainHandler.removeCallbacks(timeoutRunnable)
+            if (!claimCallback()) return
+            degraded("service disconnected before responding")
+            mainHandler.post { callback(Result.success(null)) }
         }
     }
 

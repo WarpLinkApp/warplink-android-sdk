@@ -36,6 +36,7 @@ internal class FingerprintCollector {
     private fun languageTag(): String = try {
         Locale.getDefault().toLanguageTag()
     } catch (_: Exception) {
+        // Collection is best effort: a platform that cannot answer sends no language.
         ""
     }
 
@@ -47,6 +48,7 @@ internal class FingerprintCollector {
     private fun timezoneOffset(): Int = try {
         -(TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
     } catch (_: Exception) {
+        // Best effort: a platform that cannot answer sends a zero offset.
         0
     }
 
@@ -70,6 +72,7 @@ internal class FingerprintCollector {
     private fun timezoneName(): String = try {
         ZoneId.systemDefault().id
     } catch (_: Exception) {
+        // Best effort: an empty zone name makes the request fall back to the offset.
         ""
     }
 }

@@ -127,7 +127,7 @@ internal class ApiClient(
         installReferrer: String? = null
     ): JSONObject = buildAttributionRequestBody(
         packageName, signals, sdkVersion, deviceId, referrer, isReinstall,
-        recoveryToken, tetherCode, installationId, attemptNumber, installReferrer
+        recoveryToken, tetherCode, HostWrapper.sdkPlatform, installationId, attemptNumber, installReferrer
     )
 
     companion object {
