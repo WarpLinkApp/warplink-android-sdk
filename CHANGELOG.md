@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-30
+
+### Added
+
+- **`WarpLink.signedUp(userId, callback)`.** Reports that a person created an account, so
+  the signup counts for the link the install came from. It makes the same report
+  as `claimReferral`, under a clearer name for apps without referral links. An
+  app that already calls `claimReferral` when an account is created needs no
+  change.
+- **`WarpLink.trialStarted(userId, callback)`.** Reports that a person started a
+  free trial, so the trial counts for the link the install came from. Call it
+  when the trial starts, not at app launch. It answers `COUNTED`,
+  `ALREADY_COUNTED` or `NOT_COUNTED`, and the callback is optional. A call made
+  while the first-launch check is still open waits for it, up to 15 seconds, so
+  do not block your next screen on the answer. With debug logging on, the SDK
+  logs why a trial was not counted.
+
+### Changed
+
+- `claimReferral` also sends the SDK's installation id, so a signup can be
+  counted when the install has no stored match yet, such as an install from
+  Google Play.
+
+### Fixed
+
+- A claim made while the first-launch check was still open was sent without the
+  install it matched. `claimReferral` now waits for that check to answer or
+  fail, at most 15 seconds, then sends, also with no activity on screen. It does
+  not wait for a check that will send nothing, or on an install whose first
+  check is complete.
+
 ## [1.5.0] - 2026-12-29
 
 ### Added

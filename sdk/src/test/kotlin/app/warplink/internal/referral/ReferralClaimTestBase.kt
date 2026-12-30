@@ -7,6 +7,7 @@ import app.warplink.LoopbackJsonServer.Reply
 import app.warplink.ReferralClaimResult
 import app.warplink.idleMainLooperUntil
 import app.warplink.internal.ApiClient
+import app.warplink.internal.Logger
 import app.warplink.internal.RetrySettings
 import app.warplink.internal.Storage
 import app.warplink.internal.referral.ReferralFixtures.API_KEY
@@ -46,13 +47,15 @@ abstract class ReferralClaimTestBase {
             if (replies.isNotEmpty()) it.serveReplies(*replies)
         }
 
+    internal fun referralContext(server: LoopbackJsonServer, logger: Logger? = null) = ReferralContext(
+        ApiClient(API_KEY, server.baseUrl), storage, logger, RetrySettings.NO_WAIT,
+    ) { {} }
+
     internal fun claim(
         server: LoopbackJsonServer,
         installerId: String = INSTALLER_ID,
     ): Result<ReferralClaimResult> {
-        val context = ReferralContext(
-            ApiClient(API_KEY, server.baseUrl), storage, null, RetrySettings.NO_WAIT,
-        ) { {} }
+        val context = referralContext(server)
         val done = CountDownLatch(1)
         var result: Result<ReferralClaimResult>? = null
         ReferralClaimer.claim(installerId, context) { result = it; done.countDown() }

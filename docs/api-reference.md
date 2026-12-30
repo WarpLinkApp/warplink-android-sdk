@@ -15,10 +15,26 @@ object WarpLink
 #### `SDK_VERSION`
 
 ```kotlin
-val SDK_VERSION: String // "1.5.0"
+val SDK_VERSION: String // "1.6.0"
 ```
 
 The current SDK version string.
+
+#### `attributionResult`
+
+```kotlin
+val attributionResult: WarpLinkDeepLink?
+```
+
+The cached result of the last deferred deep link check, or `null` when there is none.
+
+#### `lastTetherTestReceipt`
+
+```kotlin
+val lastTetherTestReceipt: String?
+```
+
+The receipt of the last [Tether](https://warplink.app/docs/tether) test code the server took. Tether is how a link gets through an install on iOS. On Android a test code arrives through the Play Install Referrer. The receipt is kept in memory only: `clearAttribution()` and a restart clear it.
 
 #### `deferredCheckStatus`
 
@@ -62,7 +78,7 @@ fun configure(
 
 Configure the SDK with your SDK key. Call it once, typically in `Application.onCreate()`. A second call with the same key and the same options does nothing, and the running check keeps running. `onLink` is not part of that comparison: a new `onLink` replaces the old one. Adding an `onLink` where there was none, or removing it, rebuilds the SDK. A different key or different options rebuild the SDK.
 
-The `apiKey` parameter takes an **SDK key**, created in the dashboard under **API Keys** > **SDK key**. An API key has the same shape but cannot record install attribution.
+The `apiKey` parameter takes an **SDK key**, created in the dashboard under **Keys** > **SDK keys** with **Create SDK key**. An API key has the same shape but cannot record install attribution.
 
 **Parameters:**
 
@@ -97,6 +113,26 @@ WarpLink.configure(
 
 ---
 
+#### `isAttributionComplete()`
+
+```kotlin
+fun isAttributionComplete(): Boolean
+```
+
+Whether the deferred check has finished for this install with an answer from the server. Returns `false` before `configure()` and while the check is not finished.
+
+---
+
+#### `isWarpLinkUri(uri)`
+
+```kotlin
+fun isWarpLinkUri(uri: Uri): Boolean
+```
+
+Whether a URI is a WarpLink link: a known link host and a path that carries a slug. It resolves nothing and sends no request. Before `configure()` the only known host is `aplnk.to`.
+
+---
+
 #### `handleDeepLink(uri, callback)`
 
 ```kotlin
@@ -117,11 +153,11 @@ Resolve an App Link URI to a deep link. Optional in the opt-out model (cold star
 
 **Errors (returned via `Result.failure`):**
 - `WarpLinkError.NotConfigured`: SDK not configured yet
-- `WarpLinkError.InvalidUrl`: URI is not a recognized WarpLink domain (`aplnk.to`)
+- `WarpLinkError.InvalidUrl`: URI is not on a recognized WarpLink host (your app's address, a custom domain or `aplnk.to`)
 - `WarpLinkError.LinkNotFound`: Link does not exist or is inactive
 - `WarpLinkError.PasswordRequired`: Link is password protected, so it resolves to nothing
 - `WarpLinkError.NetworkError(cause)`: Network request failed
-- `WarpLinkError.ServerError(statusCode, message)`: API returned an error
+- `WarpLinkError.ServerError(statusCode, message)`: API returned an error. An expired link is status 410
 - `WarpLinkError.InvalidApiKey`: SDK key rejected by server
 - `WarpLinkError.DecodingError(cause)`: Response parsing failed
 
@@ -259,11 +295,85 @@ import app.warplink.referral.ReplayState
 
 Credits the referral behind this install to the person who just signed up. `installerId` is your own stable id for that person, 1 to 128 characters. Claiming is idempotent: the same id can be sent again and the referral is never credited twice.
 
+A call made while the first-launch check is still open waits for it, up to 15 seconds, so do not block your next screen on the answer.
+
 `ReferralClaimStatus.NONE` is an ordinary answer, not an error. The call fails only when the server cannot be reached, the key is refused, or `installerId` is empty or too long. It never fails because the install has no referral.
 
 `ReferralClaimResult` carries `status` (`CLAIMED`, `FLAGGED`, `IGNORED` or `NONE`), `referralId`, `linkId`, `linkUrl`, `matchMethod`, `isExact`, `matchConfidence`, `flags`, `duplicateOf`, `updated` and `replayState`. Every field after `status` has a default.
 
 ---
+
+#### `signedUp(userId, callback)`
+
+```kotlin
+fun signedUp(
+    userId: String,
+    callback: ((Result<ReferralClaimResult>) -> Unit)? = null
+)
+```
+
+Reports that a person created an account, so the signup counts for the link this install came from. Call it when the account is created, not at app launch or when an existing user signs in. The callback is optional and runs on the main thread.
+
+`userId` is your own stable id for that person, 1 to 128 characters. Use the same id you give `trialStarted`, never an email or other personal data. Calling again with the same id is safe.
+
+It makes the same report as `claimReferral`, so use one of the two. The answer is a `ReferralClaimResult` and describes the referral, if a referral link led to the install. `NONE` means that there was no referral. It does not say whether the signup was counted.
+
+The call fails for the same reasons as `trialStarted`. A call made while the first-launch check is still open waits for it, up to 15 seconds, so do not block your next screen on the answer.
+
+---
+
+#### `trialStarted(userId, callback)`
+
+```kotlin
+fun trialStarted(
+    userId: String,
+    callback: ((Result<TrialStartedResult>) -> Unit)? = null
+)
+```
+
+Reports that a person started a free trial, so the trial counts for the link this install came from. Call it when the trial starts, not at app launch. `TrialStartedResult` is in `app.warplink`.
+
+`userId` is your own stable id for that person, 1 to 128 characters. Use the same id you give `signedUp`, never an email or other personal data. Calling again with the same id is safe.
+
+| `TrialStartedResult` | Meaning |
+|---|---|
+| `COUNTED` | The trial was counted. |
+| `ALREADY_COUNTED` | The trial of this user was counted before. |
+| `NOT_COUNTED` | Nothing was counted: counting free trials is off for this app in the dashboard, or no WarpLink link led to this install. |
+
+The call fails when the SDK is not configured, the id is empty or too long, the key is refused, or the server cannot be reached after its retries. A call made while the first-launch check is still open waits for it, up to 15 seconds, so do not block your next screen on the answer. The callback runs on the main thread once the request was sent.
+
+#### `readTether(callback)`
+
+```kotlin
+fun readTether(callback: (Result<TetherReadResult>) -> Unit)
+```
+
+The same call the iOS SDK offers, so one code path serves every platform. Android never reads the clipboard. The callback gets `success(TetherReadResult.NoClipboard)` once `configure()` has run, and `failure(WarpLinkError.NotConfigured)` before. It runs on the main thread.
+
+---
+
+#### `clearAttribution()`
+
+```kotlin
+fun clearAttribution(): Result<Unit>
+```
+
+Forgets this install's attribution, so you can test a first launch again without deleting the app. It clears the cached match, the attempted and completed markers and any held referral invitation. Server records are not deleted.
+
+For testing only. With a `wl_live_` key it does nothing and returns success. With a `wl_test_` key and `automaticDeferredDeepLinks` on, a new check starts and a match reaches `onLink`.
+
+Fails with `WarpLinkError.NotConfigured` before `configure()`, and with `WarpLinkError.DecodingError` when a stored item could not be deleted. Calling it again is safe.
+
+---
+
+## TetherReadResult
+
+```kotlin
+sealed interface TetherReadResult
+```
+
+`TetherReadResult.NoClipboard` is the only value on Android. It means the SDK read no clipboard, so there is no code.
 
 ---
 
@@ -319,7 +429,7 @@ WarpLink.configure(
 
 ### Custom link domains
 
-The SDK always recognizes `aplnk.to`. It also loads the domains your organization has verified from `/sdk/validate` and caches them, so a custom domain works from the second launch onward with no extra setup.
+The SDK always recognizes `aplnk.to`. Declare your app's address, `yourapp.aplnk.to`, as shown below. It also loads the domains your organization has verified from `/sdk/validate` and caches them, so a custom domain works from the second launch onward with no extra setup.
 
 Declaring your domains locally covers the first launch as well. `handleDeepLink` and the automatic handling both have to answer "is this link mine" the moment the intent arrives, and on a genuinely first launch (or any launch with no network) no server answer exists yet. Without a local declaration, a custom-domain link on that launch is handed back to your app unresolved.
 
@@ -332,7 +442,7 @@ WarpLink.configure(
     context = this,
     apiKey = "wl_live_yoursdkkeyhere000000000000000000",
     options = WarpLinkOptions(
-        linkDomains = listOf("links.yourapp.com", "go.yourapp.com"),
+        linkDomains = listOf("yourapp.aplnk.to", "links.yourapp.com"),
         onLink = { result -> /* ... */ }
     )
 )
@@ -343,7 +453,7 @@ Or in `AndroidManifest.xml`, inside `<application>`, as a comma separated list:
 ```xml
 <meta-data
     android:name="app.warplink.DOMAINS"
-    android:value="links.yourapp.com,go.yourapp.com" />
+    android:value="yourapp.aplnk.to,links.yourapp.com" />
 ```
 
 Values are normalized for you: whitespace and letter case do not matter, and a full URL is reduced to its host, so `https://links.yourapp.com/` and `links.yourapp.com` are the same declaration. `www.` is never stripped, since it is a different host.
@@ -382,7 +492,7 @@ data class WarpLinkDeepLink(
 | `linkId` | `String` | The unique identifier of the link. |
 | `destination` | `String` | The resolved destination URL. |
 | `deepLinkUrl` | `String?` | The Android-specific deep link URL (e.g., `myapp://path`), if configured on the link. |
-| `customParams` | `Map<String, Any>` | Custom parameters attached to the link. See note below. |
+| `customParams` | `Map<String, Any>` | On a tap, the query parameters of the link's destination URL, as strings. A first-launch match can carry none. See note below. |
 | `isDeferred` | `Boolean` | Whether this deep link was resolved via deferred attribution. |
 | `matchType` | `MatchType?` | The type of attribution match (`DETERMINISTIC` or `PROBABILISTIC`). |
 | `matchConfidence` | `Double?` | The confidence score of the attribution match (0.0 to 1.0). |
@@ -396,18 +506,16 @@ data class WarpLinkDeepLink(
 
 ### Working with `customParams`
 
-`customParams` is typed as `Map<String, Any>` because link parameters can contain mixed types (strings, numbers, booleans, nested objects).
-
-Use safe casting when accessing values:
+`customParams` is typed as `Map<String, Any>` but on a tap every value is a string, because the values come from the destination URL's query. Read a value as a `String`, then convert it:
 
 ```kotlin
 WarpLink.handleDeepLink(uri) { result ->
     result.onSuccess { deepLink ->
-        // Safe casting for custom parameters
+        // Every query value arrives as text
         val productId = deepLink.customParams["product_id"] as? String
         productId?.let { showProduct(it) }
 
-        val discount = deepLink.customParams["discount"] as? Double
+        val discount = (deepLink.customParams["discount"] as? String)?.toDoubleOrNull()
         discount?.let { applyDiscount(it) }
     }
 }
@@ -430,7 +538,7 @@ enum class MatchType {
 
 | Value | Description |
 |-------|-------------|
-| `DETERMINISTIC` | Matched via Play Install Referrer. Confidence is always 1.0 and `matchGuaranteed` is `true`. |
+| `DETERMINISTIC` | Resolved from a tapped link, or matched by the Play Install Referrer or a referral invitation. Confidence is 1.0 and `matchGuaranteed` is `true`. |
 | `PROBABILISTIC` | Matched via an estimate from device signals. Confidence varies by time window (0.20 to 0.85), reduced further when the match key bucket was ambiguous or the click IP was widely shared. `matchGuaranteed` is always `false`. |
 
 See [Attribution](attribution.md) for details on confidence scores.
@@ -457,8 +565,8 @@ sealed class WarpLinkError(
 | `InvalidApiKey` | SDK key was rejected by the server. It was revoked, mistyped, or is an API key. |
 | `KeyAppMismatch` | The SDK key is valid but tied to a different app. Use the SDK key created for this app. |
 | `NetworkError(cause: Throwable)` | Network request failed with an underlying cause. |
-| `ServerError(statusCode: Int, message: String)` | API returned an error response. A refused or expired referral invitation is a `ServerError` with status `400` and a message that says how to reopen the invitation. An invitation the server cannot confirm yet is status `503` with a try again message. |
-| `InvalidUrl` | The URI is not a recognized WarpLink App Link (host is not `aplnk.to` or a verified custom domain). |
+| `ServerError(statusCode: Int, message: String)` | API returned an error response. A refused or expired referral invitation is a `ServerError` with status `400` and a message that says how to reopen the invitation. An invitation the server cannot confirm yet is status `503` with a try again message. An expired link is status `410`. `retryAfterSeconds` holds the server's `Retry-After` on a 429, or `null`. The SDK retries a resolve or deferred check once by itself when the wait is 5 seconds or less. |
+| `InvalidUrl` | The URI is not a recognized WarpLink App Link (host is not your app's address, a custom domain or `aplnk.to`). |
 | `LinkNotFound` | The link was not found (404) or is no longer active. |
 | `PasswordRequired` | The link is password protected, so it resolves to no destination and no platform URLs. |
 | `DecodingError(cause: Throwable)` | Response parsing failed. `clearAttribution()` also fails with it, with the cause message "Could not clear stored attribution data.", when a stored item could not be deleted. |

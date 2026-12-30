@@ -7,17 +7,17 @@ Firebase Dynamic Links was deprecated on August 25, 2025. This guide walks you t
 | Firebase Dynamic Links | WarpLink |
 |----------------------|----------|
 | Dynamic Links | Links |
-| Firebase console | [WarpLink dashboard](https://warplink.app) |
+| Firebase console | [WarpLink dashboard](https://dash.warplink.app) |
 | `firebase-dynamic-links` SDK | `app.warplink:sdk` (single dependency) |
-| `yourapp.page.link` domain | `aplnk.to` domain |
+| `yourapp.page.link` domain | `yourapp.aplnk.to` address (your app's own) |
 | `FirebaseDynamicLinks.getInstance()` | `WarpLink` (singleton object) |
 | `getDynamicLink(intent)` | `WarpLink.handleDeepLink(uri, callback)` |
 | `PendingDynamicLinkData` | `WarpLinkDeepLink` |
-| Link parameters (social metadata, analytics) | Link fields (destination, Android URL, custom params) |
+| Link parameters (social metadata, analytics) | Link fields (destination, Android URL) |
 
 ## Step 1: Recreate Your Links
 
-Recreate your Firebase Dynamic Links as WarpLink links via the [dashboard](https://warplink.app) or the [REST API](https://api.warplink.app/v1).
+Recreate your Firebase Dynamic Links as WarpLink links via the [dashboard](https://dash.warplink.app) or the [REST API](https://api.warplink.app/v1).
 
 ### Parameter Mapping
 
@@ -28,15 +28,15 @@ Recreate your Firebase Dynamic Links as WarpLink links via the [dashboard](https
 | `afl` (Android fallback link) | `android_fallback_url` |
 | `amv` (minimum app version) | N/A (handle in-app) |
 | `efr` (skip preview page) | N/A (WarpLink uses 302 redirects by default) |
-| `st` / `sd` / `si` (social metadata) | OG tags on destination page |
-| Custom parameters | `custom_params` JSON object |
+| `st` / `sd` / `si` (social metadata) | `og_title`, `og_description` and `og_image_url` on the link |
+| Custom parameters | Query parameters on `destination_url` |
 
 ### Via Dashboard
 
 1. Go to **Links** > **Create Link**
 2. Set the destination URL
 3. Add Android deep link URL if needed (e.g., `myapp://path`)
-4. Add any custom parameters
+4. Add custom values as query parameters on the destination URL
 
 ### Via API
 
@@ -45,9 +45,9 @@ curl -X POST https://api.warplink.app/v1/links \
   -H "Authorization: Bearer wl_live_YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "destination_url": "https://yourapp.com/product/123",
-    "android_url": "myapp://product/123",
-    "custom_params": { "referrer": "campaign_spring" }
+    "app_id": "YOUR_APP_ID",
+    "destination_url": "https://yourapp.com/product/123?referrer=campaign_spring",
+    "android_url": "myapp://product/123"
   }'
 ```
 
@@ -80,13 +80,13 @@ import com.google.firebase.dynamiclinks.PendingDynamicLinkData
 
 ```kotlin
 dependencies {
-    implementation("app.warplink:sdk:1.5.0")
+    implementation("app.warplink:sdk:1.6.0")
 }
 ```
 
 ## Step 3: Update SDK Initialization
 
-WarpLink requires a key here, and it must be an **SDK key**: create it in the dashboard under **API Keys** > **SDK key**. API keys are for backend scripts, CI, and AI agents, and they cannot record installs, so an API key pasted here resolves deep links but attributes nothing.
+WarpLink requires a key here, and it must be an **SDK key**: in the dashboard, go to **Keys** > **SDK keys** and click **Create SDK key**. API keys are for backend scripts, CI, and AI agents, and they cannot record installs, so an API key pasted here resolves deep links but attributes nothing.
 
 **Firebase:**
 
@@ -145,9 +145,11 @@ In your `AndroidManifest.xml`, update the intent filter:
     <category android:name="android.intent.category.BROWSABLE" />
     <data
         android:scheme="https"
-        android:host="aplnk.to" />
+        android:host="yourapp.aplnk.to" />
 </intent-filter>
 ```
+
+`yourapp.aplnk.to` stands for your app's link address. Apps made before app addresses also keep `aplnk.to`. Add a second `<data>` line for it.
 
 ## Step 5: Migrate Deep Link Handling
 
@@ -211,7 +213,7 @@ class MainActivity : AppCompatActivity() {
 | Deep link URL | `pendingData.link` (Uri) | `deepLink.destination` (String) or `deepLink.deepLinkUrl` |
 | Error handling | `addOnFailureListener` | `Result.onFailure` with typed `WarpLinkError` |
 | Custom parameters | Embedded in the URL query params | `deepLink.customParams` map |
-| `onNewIntent` | Handled automatically | Must call `handleDeepLink` explicitly |
+| `onNewIntent` | Handled automatically | One line: `WarpLink.onNewIntent(intent)`, with an `onLink` callback |
 
 ## Step 6: Migrate Deferred Deep Links
 
@@ -231,7 +233,8 @@ FirebaseDynamicLinks.getInstance()
 **WarpLink:**
 
 ```kotlin
-// WarpLink uses an explicit call for deferred deep links
+// With an onLink callback this check runs by itself.
+// Call it yourself only without one.
 WarpLink.checkDeferredDeepLink { result ->
     result.onSuccess { deepLink ->
         if (deepLink != null) {
@@ -265,9 +268,9 @@ After migration, verify each flow works:
 - [ ] **App Links open the app**: tap a WarpLink URL on a physical device
 - [ ] **App Links verified**: `adb shell pm get-app-links com.yourpackage` shows `verified`
 - [ ] **Deep link resolves**: `handleDeepLink` returns a `WarpLinkDeepLink` with the correct destination
-- [ ] **Custom parameters preserved**: check `deepLink.customParams` matches what you configured
+- [ ] **Custom parameters preserved**: check that a tapped link's `deepLink.customParams` holds the destination URL's query parameters
 - [ ] **Deferred deep links work**: uninstall app, click link, reinstall, launch, verify `checkDeferredDeepLink` returns match
-- [ ] **assetlinks.json is correct**: `curl https://aplnk.to/.well-known/assetlinks.json` shows your package name and SHA256
+- [ ] **assetlinks.json is correct**: `curl https://yourapp.aplnk.to/.well-known/assetlinks.json` shows your package name and SHA256
 - [ ] **Error handling works**: test with an invalid URL, expired link, and no connectivity
 - [ ] **Old Firebase code fully removed**: no remaining Firebase Dynamic Links imports or dependencies
 - [ ] **Build succeeds**: clean build without Firebase Dynamic Links dependencies

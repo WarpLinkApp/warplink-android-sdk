@@ -166,8 +166,16 @@ internal class LoopbackJsonServer(
         }
     }
 
-    /** One scripted answer for [serveReplies]. */
-    data class Reply(val status: Int, val body: String, val headers: List<String> = emptyList())
+    /**
+     * One scripted answer for [serveReplies]. With a [gate], the answer is held
+     * until it fires, so a test can act while the request is still in flight.
+     */
+    data class Reply(
+        val status: Int,
+        val body: String,
+        val headers: List<String> = emptyList(),
+        val gate: CountDownLatch? = null,
+    )
 
     /**
      * Answer each request with its own [Reply], in arrival order, from ONE
@@ -185,6 +193,7 @@ internal class LoopbackJsonServer(
                 connection.use {
                     drainRequest(it.getInputStream())
                     requestReceived.countDown()
+                    reply.gate?.await(AWAIT_SECONDS, TimeUnit.SECONDS)
                     pauseBeforeAnswer()
                     it.getOutputStream().apply {
                         write(httpResponse(reply.status, reply.body, reply.headers).toByteArray())

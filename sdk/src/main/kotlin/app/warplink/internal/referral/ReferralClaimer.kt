@@ -1,12 +1,12 @@
 package app.warplink.internal.referral
 
 import app.warplink.ReferralClaimResult
-import app.warplink.WarpLinkError
 import app.warplink.internal.BoundedRetry
+import app.warplink.internal.invalidUserId
 import app.warplink.internal.onMainThread
 
 /**
- * `WarpLink.claimReferral`: credits the referral behind this install to the
+ * `WarpLink.claimReferral` and `WarpLink.signedUp`: credits the referral behind this install to the
  * person who just signed up.
  *
  * Claiming is idempotent on the server for one installer and app, so the same
@@ -15,19 +15,28 @@ import app.warplink.internal.onMainThread
  */
 internal object ReferralClaimer {
 
-    const val MAX_INSTALLER_ID_LENGTH = 128
-
     fun claim(
+        installerId: String,
+        context: ReferralContext,
+        idName: String = "installerId",
+        callback: (Result<ReferralClaimResult>) -> Unit,
+    ) {
+        invalidUserId(installerId, idName)?.let {
+            callback(Result.failure(it))
+            return
+        }
+        context.afterDeferredCheck { send(installerId, context, callback) }
+    }
+
+    private fun send(
         installerId: String,
         context: ReferralContext,
         callback: (Result<ReferralClaimResult>) -> Unit,
     ) {
-        if (installerId.length !in 1..MAX_INSTALLER_ID_LENGTH) {
-            callback(Result.failure(invalidInstallerId()))
-            return
-        }
         val stores = context.stores
-        val evidence = ReferralClaimEvidence.current(stores.evidence, stores.nowSeconds())
+        val evidence = ReferralClaimEvidence.current(
+            stores.evidence, stores.nowSeconds(), context.storage.traffic.installationId
+        )
         BoundedRetry(scheduler = context.apiClient, settings = context.settings).run<ReferralClaimResult>(
             attempt = { number, done ->
                 context.apiClient.claimReferral(
@@ -41,9 +50,4 @@ internal object ReferralClaimer {
             deliver = { result -> onMainThread { callback(result) } },
         )
     }
-
-    private fun invalidInstallerId(): WarpLinkError =
-        WarpLinkError.ServerError(
-            400, "installerId must be 1 to $MAX_INSTALLER_ID_LENGTH characters"
-        )
 }

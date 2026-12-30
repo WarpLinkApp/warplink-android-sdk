@@ -16,7 +16,7 @@ Check App Links verification status:
 adb shell pm get-app-links com.yourcompany.yourapp
 ```
 
-Look for `aplnk.to` with status `verified`. If the status is `undefined` or `ask`, verification failed.
+Look for `yourapp.aplnk.to` with status `verified`. `yourapp.aplnk.to` stands for your app's link address. Apps made before app addresses also keep `aplnk.to`. If the status is `undefined` or `ask`, verification failed.
 
 ### `android:autoVerify="true"` missing
 
@@ -29,7 +29,7 @@ Ensure your intent filter in `AndroidManifest.xml` includes `android:autoVerify=
     <category android:name="android.intent.category.BROWSABLE" />
     <data
         android:scheme="https"
-        android:host="aplnk.to" />
+        android:host="yourapp.aplnk.to" />
 </intent-filter>
 ```
 
@@ -54,7 +54,7 @@ Your Android app must be registered in the WarpLink dashboard with the correct p
 
 ### Domain mismatch
 
-The SDK recognizes `aplnk.to`, any domain you declared locally, and any verified custom domain your org owns. Server-side domains are loaded automatically from `/sdk/validate` when your SDK key validates and are cached for offline launches. If a custom-domain link returns `InvalidUrl`, confirm the domain is verified and live in the dashboard, and declare it locally with `WarpLinkOptions.linkDomains` or the `app.warplink.DOMAINS` manifest entry so it is recognized on a first launch too.
+The SDK recognizes `aplnk.to`, any domain you declared locally (declare your app's `yourapp.aplnk.to` address), and any verified custom domain your org owns. Server-side domains are loaded automatically from `/sdk/validate` when your SDK key validates and are cached for offline launches. If a custom-domain link returns `InvalidUrl`, confirm the domain is verified and live in the dashboard, and declare it locally with `WarpLinkOptions.linkDomains` or the `app.warplink.DOMAINS` manifest entry so it is recognized on a first launch too.
 
 ---
 
@@ -65,7 +65,7 @@ The SDK recognizes `aplnk.to`, any domain you declared locally, and any verified
 ### Check assetlinks.json content
 
 ```bash
-curl -s https://aplnk.to/.well-known/assetlinks.json | python3 -m json.tool
+curl -s https://yourapp.aplnk.to/.well-known/assetlinks.json | python3 -m json.tool
 ```
 
 ### Expected structure
@@ -109,8 +109,8 @@ This is the most common setup mistake. WarpLink issues two credentials that look
 
 Fix it in the dashboard:
 
-1. Go to **API Keys**
-2. Click **SDK key**, name it, and click **Create SDK Key**
+1. In the dashboard, go to **Keys** > **SDK keys** and click **Create SDK key**.
+2. Name it, choose your app and create the key
 3. Replace the key in your `configure()` call
 
 There is no way to add attribution access to an existing API key. Create an SDK key instead.
@@ -170,12 +170,12 @@ adb shell pm clear com.yourcompany.yourapp
 
 ### URI host is not recognized
 
-The SDK recognizes `aplnk.to` plus any verified custom domains. A URI with an unrecognized host returns `InvalidUrl`. You do not need to pre-filter. Foreign URIs are ignored by automatic handling and fail fast (no network) when passed to `handleDeepLink`.
+The SDK recognizes `aplnk.to`, the domains you declare (your app's `yourapp.aplnk.to` address and your own domains) and your verified domains. A URI with an unrecognized host returns `InvalidUrl`. You do not need to pre-filter. Foreign URIs are ignored by automatic handling and fail fast (no network) when passed to `handleDeepLink`.
 
 If your custom-domain link returns `InvalidUrl`, the domain list may not have loaded yet:
 
 - Confirm the domain is verified and live in the dashboard.
-- Declare the domain locally so it does not depend on a server response at all. Pass `WarpLinkOptions(linkDomains = listOf("links.yourapp.com"))`, or add `<meta-data android:name="app.warplink.DOMAINS" android:value="links.yourapp.com" />` inside `<application>`. This is the fix for a link that fails on a first launch and works on every launch after it, and for any launch with no network. Enable `debugLogging` and look for a `Link domains declared locally:` log line.
+- Declare the domain locally so it does not depend on a server response at all. Pass `WarpLinkOptions(linkDomains = listOf("yourapp.aplnk.to", "links.yourapp.com"))`, or add `<meta-data android:name="app.warplink.DOMAINS" android:value="yourapp.aplnk.to,links.yourapp.com" />` inside `<application>`. This is the fix for a link that fails on a first launch and works on every launch after it, and for any launch with no network. Enable `debugLogging` and look for a `Link domains declared locally:` log line.
 - Ensure the SDK key has validated at least once (the server side of the list comes from `/sdk/validate` and is cached afterward). Enable `debugLogging` and look for a `Link domains loaded:` log line.
 
 ---
@@ -208,7 +208,7 @@ If `configure()` hasn't been called, `checkDeferredDeepLink` returns `Result.fai
 
 ```bash
 adb shell am start -a android.intent.action.VIEW \
-    -d "https://aplnk.to/abc123" \
+    -d "https://yourapp.aplnk.to/abc123" \
     com.yourcompany.yourapp
 ```
 

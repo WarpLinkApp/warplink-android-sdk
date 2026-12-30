@@ -33,6 +33,7 @@ class ReferralClaimerTest : ReferralClaimTestBase() {
         assertEquals(INSTALL_ID, body.getString("install_id"))
         assertEquals(token, body.getString("recovery_token"))
         assertEquals("android", body.getString("platform"))
+        assertEquals(storage.traffic.installationId, body.getString("installation_id"))
         assertTrue(server.requestLines.single().contains("/referrals/claims"))
         assertEquals(ReferralClaimStatus.CLAIMED, result.status)
         assertEquals("ref-1", result.referralId)

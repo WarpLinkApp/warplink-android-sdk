@@ -7,8 +7,13 @@ import app.warplink.internal.RetrySettings
 import app.warplink.internal.Storage
 
 /**
- * The dependencies of one referral run, gathered once under the SDK lock.
+ * The dependencies of one referral or trial run, gathered once under the SDK
+ * lock.
  *
+ * @property afterDeferredCheck runs a block once no deferred check that will
+ * send is waiting or in flight, at once when none is, and after a time limit at
+ * the latest. A claim and a trial report go through it, so their request names
+ * the install the check matched.
  * @property onMatch runs for an invitation that matched, under
  * `storage.stateLock`. It records the exact match and stops the automatic check
  * that may still be on the wire, since that check's later answer is an
@@ -23,6 +28,7 @@ internal class ReferralContext(
     val storage: Storage,
     val logger: Logger?,
     val settings: RetrySettings,
+    val afterDeferredCheck: (block: () -> Unit) -> Unit = { it() },
     val onMatch: (WarpLinkDeepLink) -> () -> Unit,
 ) {
     val stores: ReferralStores get() = storage.referral

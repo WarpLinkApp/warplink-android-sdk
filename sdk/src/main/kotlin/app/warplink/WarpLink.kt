@@ -9,6 +9,7 @@ import app.warplink.internal.RetrySettings
 import app.warplink.internal.UriParser
 import app.warplink.internal.onMainThread
 import app.warplink.internal.WarpLinkRuntime
+import app.warplink.internal.conversion.TrialReporter
 import app.warplink.internal.referral.ReferralEntry
 
 object WarpLink {
@@ -153,9 +154,14 @@ object WarpLink {
     /**
      * Claims the referral behind this install for the person who just signed up.
      *
+     * [signedUp] makes the same call under a clearer name. Use one of the two.
+     *
      * [installerId] is your own stable id for that person, 1 to 128 characters.
      * Calling again with the same id is safe: the server answers the same claim
      * again rather than crediting twice.
+     *
+     * A call made while the first-launch check is still open waits for it, up to
+     * 15 seconds, so do not block your next screen on the answer.
      *
      * [ReferralClaimStatus.NONE][app.warplink.referral.ReferralClaimStatus.NONE]
      * is an ordinary answer, not an error: there was no referral to credit. The
@@ -166,7 +172,59 @@ object WarpLink {
         installerId: String,
         callback: (Result<ReferralClaimResult>) -> Unit
     ) {
-        ReferralEntry.claim(installerId, runtime.referralContext(), callback)
+        ReferralEntry.claim(installerId, runtime.referralContext(), callback = callback)
+    }
+
+    /**
+     * Reports that this person created an account, so the signup counts for the
+     * link this install came from.
+     *
+     * Call it when the account is created, not at app launch or when an existing
+     * user signs in. [userId] is your own stable id for that person, the same
+     * one you give [trialStarted]: never an email or other personal data.
+     * Calling again with the same id is safe.
+     *
+     * It makes the same call as [claimReferral], so use one of the two. When a
+     * referral link led to the install, it also records the referral, and the
+     * answer describes it.
+     * [ReferralClaimStatus.NONE][app.warplink.referral.ReferralClaimStatus.NONE]
+     * means that there was no referral. It does not say whether the signup was
+     * counted.
+     *
+     * A call made while the first-launch check is still open waits for it, up to
+     * 15 seconds, so do not block your next screen on the answer. You can leave
+     * the callback out.
+     *
+     * The call fails only when it cannot reach the server or the key is refused.
+     * An empty [userId], or one over 128 characters, fails without a request.
+     */
+    fun signedUp(
+        userId: String,
+        callback: ((Result<ReferralClaimResult>) -> Unit)? = null
+    ) {
+        ReferralEntry.claim(userId, runtime.referralContext(), "userId") { callback?.invoke(it) }
+    }
+
+    /**
+     * Reports that this person started a free trial, so it counts for the link
+     * this install came from.
+     *
+     * Call it when the trial starts, not at app launch. [userId] is your own
+     * stable id for that person, the same one you give [claimReferral]: never an
+     * email or other personal data. Calling again with the same id is safe.
+     *
+     * A call made while the first-launch check is still open waits for it, up to
+     * 15 seconds, so do not block your next screen on the answer. The callback
+     * runs on the main thread once the request was sent; you can leave it out.
+     *
+     * The call fails only when it cannot reach the server or the key is refused.
+     * An empty [userId], or one over 128 characters, fails without a request.
+     */
+    fun trialStarted(
+        userId: String,
+        callback: ((Result<TrialStartedResult>) -> Unit)? = null
+    ) {
+        TrialReporter.report(userId, runtime.referralContext()) { callback?.invoke(it) }
     }
 
     /**

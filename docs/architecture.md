@@ -4,12 +4,12 @@ How the WarpLink Android SDK communicates with the WarpLink platform. This overv
 
 ## Link Creation
 
-Developers create links via the [WarpLink dashboard](https://warplink.app) or the [REST API](https://api.warplink.app/v1). Each link has:
+Developers create links via the [WarpLink dashboard](https://dash.warplink.app) or the [REST API](https://api.warplink.app/v1). Each link has:
 
-- A **short URL** (e.g., `https://aplnk.to/abc123`)
+- A **short URL** (e.g., `https://yourapp.aplnk.to/abc123`, on your app's own address. Apps made before app addresses also keep `aplnk.to`)
 - A **destination URL**: where the user should end up
 - An optional **Android deep link URL** (e.g., `myapp://product/123`)
-- Optional **custom parameters**: arbitrary key-value data attached to the link
+- Optional **custom parameters**: the query parameters of the link's destination URL
 
 When a link is created, it's stored in the database and cached at the edge for sub-10ms resolution globally. The `assetlinks.json` file is generated automatically for App Links verification.
 
@@ -41,7 +41,7 @@ When Android opens your app via an App Link:
 ```
 Android opens your Activity with the URI as intent data
     → Automatic handling resolves it (or you call WarpLink.handleDeepLink)
-    → SDK validates the host is a WarpLink domain (aplnk.to or a verified custom domain)
+    → SDK validates the host is a WarpLink domain (your app's address, aplnk.to or a verified custom domain)
     → SDK extracts the slug from the URI path
     → SDK calls GET /links/resolve/{slug}?domain={host}
     → API returns link data (destination, Android URL, custom params)
@@ -53,7 +53,7 @@ The API call resolves the short link slug to its full link data, including the d
 
 ### How App Links Verification Works
 
-When the user installs your app, Android checks the `android:autoVerify="true"` attribute on your intent filter. It then fetches `https://aplnk.to/.well-known/assetlinks.json` and verifies that your app's package name and SHA256 signing certificate are listed. Once verified, links to `aplnk.to` open directly in your app without a disambiguation dialog.
+When the user installs your app, Android checks the `android:autoVerify="true"` attribute on your intent filter. It then fetches `https://yourapp.aplnk.to/.well-known/assetlinks.json` and verifies that your app's package name and SHA256 signing certificate are listed. Once verified, links to `yourapp.aplnk.to` open directly in your app without a disambiguation dialog.
 
 ## Deferred Deep Link Flow
 
@@ -69,11 +69,13 @@ User taps link (app not installed)
 User installs and opens the app
     → SDK detects first launch (no-backup completion marker)
     → SDK reads Play Install Referrer via InstallReferrerClient
-    → If referrer contains utm_source=warplink:
-        → SDK sends accept_language + timezone offset alongside the referrer to POST /attribution/match
+    → If the referrer carries a tap token (wl_rt):
+        → Deterministic match on the exact tap (confidence 1.0)
+    → Else if the referrer contains utm_source=warplink:
+        → SDK sends accept_language, timezone and timezone_offset alongside the referrer to POST /attribution/match
         → Deterministic match (confidence 1.0)
     → If referrer unavailable (sideloaded, no Play Services):
-        → SDK sends accept_language + timezone offset to POST /attribution/match
+        → SDK sends accept_language, timezone and timezone_offset to POST /attribution/match
         → Server derives the IP and computes the match key from both sides
         → If match key matches → probabilistic match (confidence 0.20 to 0.85 before multipliers)
     → SDK returns WarpLinkDeepLink with isDeferred = true (dispatched to onLink)
@@ -98,7 +100,7 @@ The SDK tracks first-launch state with two markers stored in the app's no-backup
 
 ### Signal Collection
 
-On every attribution request, the Play Install Referrer path included, the SDK sends three signals:
+On an attribution match request, the Play Install Referrer path included, the SDK sends three signals. An install older than 48 hours sends none of them:
 
 | Signal | Source |
 |--------|--------|

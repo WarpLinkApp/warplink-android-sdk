@@ -93,7 +93,8 @@ class DeferredBackoffTest {
         device.advanceMs(259_200_000)
         val server = device.silent()
 
-        val result = device.launch(server)
+        // A link referrer, so the raw signal age rule cannot be what keeps it quiet.
+        val result = device.launch(server, referrer = LINK_REFERRER)
 
         assertNull(result.getOrNull())
         assertTrue(server.requestLines.isEmpty())

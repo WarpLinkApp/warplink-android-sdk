@@ -29,7 +29,7 @@ class MyApp : Application() {
 
 **When:** The SDK key passed to `configure()` does not match the expected format: `wl_live_` or `wl_test_` followed by exactly 32 alphanumeric characters.
 
-**Fix:** Verify your SDK key in the [WarpLink dashboard](https://warplink.app) under **API Keys**. Ensure you're copying the full key.
+**Fix:** Verify your SDK key in the [WarpLink dashboard](https://dash.warplink.app) under **Keys** > **SDK keys**. Ensure you're copying the full key.
 
 **Note:** `configure()` does **not** throw on a malformed key. It logs a warning, dispatches `WarpLinkError.InvalidApiKeyFormat` to `options.onLink` (if provided), and leaves the SDK unconfigured (`isConfigured == false`). This keeps a bad key from crashing `Application.onCreate()`. To surface it during development, read it from `onLink`:
 
@@ -56,7 +56,7 @@ WarpLink.configure(
 **When:** The server rejects the key (HTTP 401 or 403). The key may be an API key rather than an SDK key, or it may be revoked, expired, or incorrect.
 
 **Fix:**
-1. Confirm you are using an **SDK key**. Install attribution requires one, and an API key cannot record installs whatever scopes it holds. Create one at **API Keys** > **SDK key** and pass it to `WarpLink.configure()`
+1. Confirm you are using an **SDK key**. Install attribution requires one, and an API key cannot record installs whatever scopes it holds. Go to **Keys** > **SDK keys**, click **Create SDK key** and pass the key to `WarpLink.configure()`
 2. Confirm the key string matches the dashboard value exactly. A key that is still well formed but altered by a typo or a stale build config passes the local format check and is rejected by the server
 3. Verify the key is still active in the dashboard
 4. Generate a new key if the current one was revoked
@@ -105,16 +105,18 @@ result.onFailure { error ->
 
 | Status Code | Meaning | Action |
 |-------------|---------|--------|
-| 401 | Unauthorized | Check the key is active and correct |
-| 403 | Forbidden | A password protected link returns `PasswordRequired`, otherwise confirm it is an SDK key, not an API key |
+| 410 | Link expired | Tell the person the link has expired |
 | 429 | Rate limited | Retry after delay |
 | 500 | Server error | Retry later, report if persistent |
 | 503 | Service unavailable | Retry later |
+
+401 and 403 never arrive here. They are `InvalidApiKey`, `KeyAppMismatch` or `PasswordRequired`. `retryAfterSeconds` holds the server's `Retry-After` on a 429, or `null`. The SDK retries a resolve or deferred check once by itself when the wait is 5 seconds or less.
 
 ```kotlin
 result.onFailure { error ->
     if (error is WarpLinkError.ServerError) {
         when (error.statusCode) {
+            410 -> showLinkExpired()
             429 -> retryAfterDelay()
             in 500..599 -> retryLater()
             else -> Log.e("MyApp", "Server error: ${error.message}")
@@ -127,7 +129,7 @@ result.onFailure { error ->
 
 ### `InvalidUrl`
 
-**When:** A URI is not a recognized WarpLink App Link. Recognized hosts are `aplnk.to` plus any verified custom domains returned by `/sdk/validate`. Foreign URIs fail fast locally with `InvalidUrl` and never hit the network.
+**When:** A URI is not a recognized WarpLink App Link. Recognized hosts are `aplnk.to`, the hosts you declare (your app's `yourapp.aplnk.to` address and your own domains) and the domains returned by `/sdk/validate`. Foreign URIs fail fast locally with `InvalidUrl` and never hit the network.
 
 **Fix:** In the opt-out model you rarely see this: automatic handling ignores foreign URIs, so `onLink` only fires for real WarpLink links. If you call `handleDeepLink` manually, it is safe to pass any `intent.data`; foreign hosts simply return `InvalidUrl`. Custom domains resolve automatically once your SDK key validates (no manual allowlist needed).
 
@@ -135,11 +137,11 @@ result.onFailure { error ->
 
 ### `LinkNotFound`
 
-**When:** The link slug does not exist, or the link has been deactivated or expired (HTTP 404).
+**When:** The link slug does not exist, or the link has been deleted or turned off (HTTP 404). An expired link is different: it answers HTTP 410 and arrives as a `ServerError` with `statusCode` 410.
 
 **Fix:**
-1. Verify the link exists in the [WarpLink dashboard](https://warplink.app)
-2. Check that the link is active (not expired or disabled)
+1. Verify the link exists in the [WarpLink dashboard](https://dash.warplink.app)
+2. Check that the link is active (not turned off)
 3. Ensure the slug in the URL matches
 
 ---
@@ -192,7 +194,9 @@ fun handleWarpLinkError(error: Throwable) {
             showAlert("Network error. Please try again.")
         }
         is WarpLinkError.ServerError -> {
-            if (error.statusCode == 429) {
+            if (error.statusCode == 410) {
+                showAlert("This link has expired.")
+            } else if (error.statusCode == 429) {
                 // Rate limited. Back off.
                 retryAfterDelay()
             } else {
@@ -204,7 +208,7 @@ fun handleWarpLinkError(error: Throwable) {
             Log.w("MyApp", "Not a WarpLink URL")
         }
         is WarpLinkError.LinkNotFound -> {
-            // Link deleted or expired
+            // Link deleted or turned off
             showAlert("This link is no longer available.")
         }
         is WarpLinkError.PasswordRequired -> {

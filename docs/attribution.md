@@ -1,6 +1,6 @@
 # Install Attribution
 
-WarpLink uses two tiers of attribution matching to connect app installs and opens to the links that drove them. Attribution runs automatically after `configure` (via the first-launch deferred check); this guide explains how the match is made and how to read the result.
+WarpLink connects app installs and opens to the links that drove them, trying exact matching methods first. Attribution runs automatically after `configure` (via the first-launch deferred check); this guide explains how the match is made and how to read the result.
 
 ## Overview
 
@@ -12,10 +12,11 @@ The result is returned as a `WarpLinkDeepLink` with `matchType`, `matchConfidenc
 
 On Android, matching is attempted in this order:
 
-1. **Play Install Referrer** (deterministic, confidence 1.0, `matchGuaranteed = true`)
-2. **Enriched probabilistic match** (probabilistic, confidence 0.20 to 0.85 before multipliers, `matchGuaranteed = false`)
+1. **Tap token** (`wl_rt` in the Play Install Referrer): names the exact tap (deterministic, confidence 1.0, `matchGuaranteed = true`)
+2. **Play Install Referrer link ID**: names the link (deterministic, confidence 1.0, `matchGuaranteed = true`)
+3. **Probabilistic match**: an estimate from device signals (confidence 0.20 to 0.85 before multipliers, `matchGuaranteed = false`)
 
-The first successful match wins. Probabilistic matching is only attempted if the referrer is unavailable or doesn't contain WarpLink data.
+The first successful match wins. Probabilistic matching is only attempted if the referrer gives no match. A referral invitation the person pastes is also an exact match (see `redeemInvitation`).
 
 ## Deterministic Matching (Play Install Referrer)
 
@@ -34,7 +35,7 @@ When a user clicks a WarpLink URL and is redirected to the Play Store, the refer
 
 The SDK uses a 2-second timeout for the referrer read. If it expires (e.g., Google Play Services is slow), the SDK falls back to probabilistic matching.
 
-> **Note on device IDs:** iOS sends the vendor identifier (IDFV) only as a repeat check, never as a deterministic match. Android has no privacy-safe equivalent, so this SDK never sends a `device_id` and the Play Install Referrer is the only deterministic path. There is no GAID and no Android ID read anywhere in the SDK. The attribution payload does carry a `device_id` field, which the shared API schema defines for iOS; on Android it is always omitted.
+> **Note on device IDs:** iOS sends the vendor identifier (IDFV) only as a repeat check, never as a deterministic match. Android has no privacy-safe equivalent, so this SDK never sends a `device_id`. An install is deterministic through the Play Install Referrer or a referral invitation. There is no GAID and no Android ID read anywhere in the SDK. The attribution payload does carry a `device_id` field, which the shared API schema defines for iOS; on Android it is always omitted.
 
 ## Probabilistic Matching (Enriched Match Key)
 
@@ -132,7 +133,7 @@ The `WarpLinkDeepLink` returned via `onLink` (or `handleDeepLink` / `checkDeferr
 
 ### `matchGuaranteed` Is Not a Credential
 
-`matchGuaranteed` is `true` only when the match came from a deterministic signal (the Play Install Referrer). Use it, like `matchConfidence`, to pick the destination to route to, not to authenticate the user. A probabilistic match is an estimate built from device signals. Use it to route the user, not to identify them. `matchGuaranteed` is false for probabilistic matches, however high the score. Authenticate the user and check authorization separately before showing private data or doing anything sensitive, guaranteed match or not.
+`matchGuaranteed` is `true` only when the match came from a deterministic signal (a tapped link, the Play Install Referrer or a referral invitation). Use it, like `matchConfidence`, to pick the destination to route to, not to authenticate the user. A probabilistic match is an estimate built from device signals. Use it to route the user, not to identify them. `matchGuaranteed` is false for probabilistic matches, however high the score. Authenticate the user and check authorization separately before showing private data or doing anything sensitive, guaranteed match or not.
 
 ```kotlin
 if (link.matchGuaranteed) {
@@ -177,7 +178,7 @@ WarpLink.configure(
 - **No GAID** (Google Advertising ID)
 - **No Android ID**: the device's persistent identifier is not collected or sent
 - **No location data**
-- **No contacts or personal data**
+- **No contacts, names, email addresses or phone numbers** (never pass one as a user ID)
 - **No cross-app identifiers**
 - **No User-Agent or screen dimensions** (removed from the match key)
 
@@ -185,6 +186,8 @@ WarpLink.configure(
 
 - **Play Install Referrer**: first-party Google API data, passed through the Play Store when the user installs the app. No additional permission needed.
 - **Match signals**: non-PII characteristics (preferred language, timezone name, timezone offset). These are the same signals any web server receives in HTTP headers.
+- **User ID**: only the id you pass to `signedUp`, `trialStarted` or `claimReferral`.
+- **Installation ID**: a random ID the SDK makes, which ties the requests of one install together.
 - **Reinstall flag**: one boolean, `is_reinstall`, saying whether this device has run the app before. It is sent on every attribution request, on both the deterministic and the probabilistic path. It exists so a returning user is routed back to the content they tapped, and so reinstalls can be told apart from first installs afterwards.
 - **Backup dependency**: the device-seen marker behind `is_reinstall` lives in `SharedPreferences`, which only outlives an uninstall when Android Auto Backup is enabled (`android:allowBackup`, the default). With backup off, a reinstall is reported as a first install. The SDK logs this at `configure()` when debug logging is on.
 
@@ -210,7 +213,10 @@ sends, so you can answer it accurately.
 | `is_reinstall` | App activity → Other actions | App functionality, Analytics | One boolean. Retained on the install record. |
 | `accept_language`, `timezone`, `timezone_offset` | Device or other IDs | App functionality, Analytics | Sent as raw values. The server hashes them with the request IP into a probabilistic match key, so declare them as an identifier rather than as device settings. |
 | Request IP address | Device or other IDs | App functionality | Not sent by the SDK. The server reads it from the connection and it forms part of the same match key. |
-| `platform`, `sdk_version`, `app_package_name` | Not user data | n/a | Describes the caller, not the device or the person. |
+| `user_id`, `installer_id` (the id you pass to `signedUp`, `trialStarted` or `claimReferral`) | Personal info → User IDs | App functionality, Analytics | Sent only when you call one of these methods. |
+| `installation_id`, `install_id` | Device or other IDs | App functionality, Analytics | Random IDs that tie the requests of one install together. |
+| `recovery_token`, `tether_code`, `install_referrer` | App activity → Other actions | App functionality, Analytics | Codes and referrer text that name the tap or campaign behind the install. |
+| `platform`, `sdk_platform`, `sdk_version`, `app_package_name`, `attempt_number` | Not user data | n/a | Describes the caller and the request, not the device or the person. |
 
 Three answers depend on your integration rather than on the SDK, so decide them
 yourself:

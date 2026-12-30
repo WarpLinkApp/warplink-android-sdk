@@ -18,12 +18,18 @@ internal object ReferralEntry {
         ReferralRedeemer.redeem(text, context, callback)
     }
 
-    fun claim(installerId: String, context: ReferralContext?, callback: (Result<ReferralClaimResult>) -> Unit) {
+    /** [idName] is the id's parameter name in the public call, for the failure message. */
+    fun claim(
+        installerId: String,
+        context: ReferralContext?,
+        idName: String = "installerId",
+        callback: (Result<ReferralClaimResult>) -> Unit,
+    ) {
         if (context == null) {
             callback(Result.failure(WarpLinkError.NotConfigured))
             return
         }
-        ReferralClaimer.claim(installerId, context, callback)
+        ReferralClaimer.claim(installerId, context, idName, callback)
     }
 
     /**

@@ -23,7 +23,7 @@ Without deferred deep links, the user would land on your default home screen wit
 3. **Store redirect.** User is redirected to the Play Store
 4. **Install.** User installs and opens the app
 5. **First-launch detection.** The SDK detects the first launch (see Caching below)
-6. **Play Install Referrer check.** The SDK reads the referrer via `InstallReferrerClient`; if it contains `utm_source=warplink`, a deterministic match is made (confidence 1.0, `matchGuaranteed = true`). The request also carries the device signals, so a referrer that names a deleted link can still fall back to a probabilistic match. A deferred link is delivered only when the Play install began within the last seven days; an older referrer is still attributed, and nothing is routed.
+6. **Play Install Referrer check.** The SDK reads the referrer via `InstallReferrerClient`. A tap token in it (`wl_rt`) is tried first and names the exact tap. Else, if it contains `utm_source=warplink`, a deterministic match is made (confidence 1.0, `matchGuaranteed = true`). The request also carries the device signals, so a referrer that names a deleted link can still fall back to a probabilistic match. A deferred link is delivered only when the Play install began within the last seven days; an older referrer is still attributed, and nothing is routed.
 7. **Probabilistic fallback.** If the referrer is unavailable (sideloaded, no Google Play), the SDK sends `accept_language` + `timezone` + `timezone_offset` to `/attribution/match` and the server computes a probabilistic match
 8. **Match result.** A `WarpLinkDeepLink` with `isDeferred = true` is dispatched to your `onLink` callback
 
@@ -73,7 +73,7 @@ WarpLink.checkDeferredDeepLink { result ->
 
 | Scenario | Confidence | Match Type |
 |----------|------------|------------|
-| Play Install Referrer | 1.0 | `DETERMINISTIC` |
+| Play Install Referrer (tap token or link ID) or referral invitation | 1.0 | `DETERMINISTIC` |
 | Probabilistic match, < 1 hour since click | 0.85 | `PROBABILISTIC` |
 | Probabilistic match, < 3 hours since click | 0.65 | `PROBABILISTIC` |
 | Probabilistic match, < 6 hours since click | 0.50 | `PROBABILISTIC` |

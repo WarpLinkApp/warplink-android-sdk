@@ -18,7 +18,7 @@ Add the dependency to your app's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("app.warplink:sdk:1.5.0")
+    implementation("app.warplink:sdk:1.6.0")
 }
 ```
 
@@ -68,9 +68,11 @@ Add this to your entry Activity in `AndroidManifest.xml` so links open your app 
     <action android:name="android.intent.action.VIEW" />
     <category android:name="android.intent.category.DEFAULT" />
     <category android:name="android.intent.category.BROWSABLE" />
-    <data android:scheme="https" android:host="aplnk.to" />
+    <data android:scheme="https" android:host="yourapp.aplnk.to" />
 </intent-filter>
 ```
+
+`yourapp.aplnk.to` stands for your app's link address. Find it in the dashboard: open the app, then **App configuration**. Apps made before app addresses also keep `aplnk.to`: add a second `<data>` line for it. Pass `linkDomains = listOf("yourapp.aplnk.to")` to `WarpLinkOptions`, so a link resolves on the first launch.
 
 ### 3. Add the one warm-start line
 
@@ -129,11 +131,11 @@ if (WarpLink.isWarpLinkUri(uri)) {
 
 ## Custom link domains
 
-`aplnk.to` works out of the box. If your links live on your own domain, declare it so it is recognized on the very first launch, before the SDK has talked to the server:
+`aplnk.to` works out of the box. Declare your app's address, `yourapp.aplnk.to`, and any custom domain, so they are recognized on the very first launch, before the SDK has talked to the server:
 
 ```kotlin
 options = WarpLinkOptions(
-    linkDomains = listOf("links.yourapp.com"),
+    linkDomains = listOf("yourapp.aplnk.to", "links.yourapp.com"),
     onLink = { result -> /* ... */ }
 )
 ```
@@ -143,7 +145,7 @@ Or declare it in `AndroidManifest.xml`, inside `<application>`, with no code cha
 ```xml
 <meta-data
     android:name="app.warplink.DOMAINS"
-    android:value="links.yourapp.com,go.yourapp.com" />
+    android:value="yourapp.aplnk.to,links.yourapp.com" />
 ```
 
 Both are optional and both are additive: your organization's verified domains still load from the server as before. See [Custom link domains](docs/api-reference.md#custom-link-domains).
@@ -151,6 +153,24 @@ Both are optional and both are additive: your organization's verified domains st
 ## Tether
 
 Tether is an iOS feature: it carries a link through an install with the clipboard, and Android reads no clipboard. On Android the SDK uses the Play Install Referrer for the same job, so no extra code is needed. How Tether works: [warplink.app/docs/tether](https://warplink.app/docs/tether).
+
+## Referral invitations
+
+`redeemInvitation` and `claimReferral` credit a referral. See [the referrals guide](https://warplink.app/docs/guides/referrals).
+
+## Signups and free trials
+
+Tell WarpLink when a person creates an account or starts a free trial, so it counts for the link their install came from. Make each call when it happens, not at app launch:
+
+```kotlin
+// After a new account is created
+WarpLink.signedUp(user.warpLinkId)
+
+// After a free trial starts
+WarpLink.trialStarted(user.warpLinkId)
+```
+
+`userId` is your own stable id for that person, 1 to 128 characters, never an email. A call made while the first-launch check is still open waits for it, up to 15 seconds, so do not block your next screen on the answer. If your app already calls `claimReferral` when an account is created, that call counts the signup, so do not add `signedUp`. See [`trialStarted`](docs/api-reference.md#trialstarteduserid-callback) for the answers.
 
 ## Documentation
 

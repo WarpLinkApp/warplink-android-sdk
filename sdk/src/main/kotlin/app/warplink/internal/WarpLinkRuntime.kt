@@ -148,6 +148,7 @@ internal class WarpLinkRuntime {
             storage = current.storage,
             logger = current.logger,
             settings = settings,
+            afterDeferredCheck = launcher::whenNoCheckPending,
             onMatch = { deferredChecks.stageMatch(current.storage, it) }
         )
     }

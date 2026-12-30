@@ -23,3 +23,10 @@ private val mainHandler = Handler(Looper.getMainLooper())
 internal fun onMainThread(block: () -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
 }
+
+/** Runs [block] on the main thread after [delayMs]. Returns the step that calls it off. */
+internal fun onMainThreadAfter(delayMs: Long, block: () -> Unit): () -> Unit {
+    val task = Runnable(block)
+    mainHandler.postDelayed(task, delayMs)
+    return { mainHandler.removeCallbacks(task) }
+}

@@ -14,7 +14,7 @@ Sign up at [warplink.app](https://warplink.app). The free tier includes 10,000 c
 ## Step 2: Register Your Android App
 
 1. In the WarpLink dashboard, go to **Apps**
-2. Click **Register App** and select **Android**
+2. Click **Register app**, then fill in the Android section.
 3. Fill in your app details:
    - **Package Name** (e.g., `com.yourcompany.yourapp`)
    - **SHA256 Fingerprints** (from your signing key, see below)
@@ -41,9 +41,9 @@ Copy the `SHA256` value and paste it into the dashboard.
 
 WarpLink issues two kinds of credentials. Mobile apps need an **SDK key**, which is pre-scoped for link resolution and install attribution. API keys are for backend scripts, CI, and AI agents, and they cannot record installs.
 
-1. Go to **API Keys** in the dashboard
-2. Click **SDK key**
-3. Name it (for example, `Android production`) and click **Create SDK Key**
+1. In the dashboard, go to **Keys** > **SDK keys** and click **Create SDK key**.
+2. Name it (for example, `Android production`) and choose your app
+3. Create the key
 4. Copy the key. It is shown once, so store it securely
 
 > **Using an API key here is the most common setup mistake.** Deep links still resolve, so the integration looks healthy, but every attribution call is rejected and no installs appear in your dashboard.
@@ -54,7 +54,7 @@ Add the dependency to your app's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("app.warplink:sdk:1.5.0")
+    implementation("app.warplink:sdk:1.6.0")
 }
 ```
 
@@ -126,10 +126,12 @@ Add the intent filter to your entry Activity, and set `launchMode` so warm-start
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="https" android:host="aplnk.to" />
+        <data android:scheme="https" android:host="yourapp.aplnk.to" />
     </intent-filter>
 </activity>
 ```
+
+`yourapp.aplnk.to` stands for your app's link address. Find it in the dashboard: open the app, then **App configuration**. Apps made before app addresses also keep `aplnk.to`. Add a second `<data>` line for it.
 
 `android:autoVerify="true"` tells Android to verify `assetlinks.json` at install time, so links open directly in your app without a disambiguation dialog. If you use a verified custom domain, add a second `<data>` host for it.
 
@@ -141,7 +143,7 @@ Declare your domains so that decision can be made immediately. Either in code:
 
 ```kotlin
 options = WarpLinkOptions(
-    linkDomains = listOf("links.yourapp.com"),
+    linkDomains = listOf("yourapp.aplnk.to", "links.yourapp.com"),
     onLink = { result -> router.handle(result) }
 )
 ```
@@ -151,10 +153,10 @@ Or in the manifest, inside `<application>`, as a comma separated list:
 ```xml
 <meta-data
     android:name="app.warplink.DOMAINS"
-    android:value="links.yourapp.com,go.yourapp.com" />
+    android:value="yourapp.aplnk.to,links.yourapp.com" />
 ```
 
-Both are optional, both are read at `configure()`, and the two lists are unioned with the server's. Whitespace and letter case do not matter, and a full URL is reduced to its host. If you only use `aplnk.to`, there is nothing to do here.
+Both are optional, both are read at `configure()`, and the two lists are unioned with the server's. Whitespace and letter case do not matter, and a full URL is reduced to its host. Declare your app's address, `yourapp.aplnk.to`, the same way. Only `aplnk.to` needs no declaration.
 
 ## Step 7: Forward warm-start intents (one line)
 
@@ -221,13 +223,13 @@ The automatic and manual paths are deduped, so enabling auto and also calling `h
 adb shell pm get-app-links com.yourcompany.yourapp
 ```
 
-Look for `aplnk.to` with status `verified`.
+Look for `yourapp.aplnk.to` with status `verified`.
 
 3. Open a test link directly:
 
 ```bash
 adb shell am start -a android.intent.action.VIEW \
-    -d "https://aplnk.to/abc123" \
+    -d "https://yourapp.aplnk.to/abc123" \
     com.yourcompany.yourapp
 ```
 
@@ -245,7 +247,7 @@ adb logcat -s WarpLink
 2. Click **Create Link**
 3. Set the destination URL (e.g., `https://yourapp.com/product/123`)
 4. Optionally set an Android deep link URL (e.g., `myapp://product/123`)
-5. Copy the generated short link (e.g., `https://aplnk.to/abc123`)
+5. Copy the generated short link (e.g., `https://yourapp.aplnk.to/abc123`)
 
 **Via API:**
 
@@ -254,6 +256,7 @@ curl -X POST https://api.warplink.app/v1/links \
   -H "Authorization: Bearer wl_live_YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+    "app_id": "YOUR_APP_ID",
     "destination_url": "https://yourapp.com/product/123",
     "android_url": "myapp://product/123"
   }'
@@ -270,7 +273,7 @@ curl -X POST https://api.warplink.app/v1/links \
 
 - Enable debug logging: `WarpLinkOptions(debugLogging = true)`
 - Filter Logcat: `adb logcat -s WarpLink`
-- Verify assetlinks.json: `curl https://aplnk.to/.well-known/assetlinks.json`
+- Verify assetlinks.json: `curl https://yourapp.aplnk.to/.well-known/assetlinks.json`
 - Check App Links status: `adb shell pm get-app-links com.yourcompany.yourapp`
 - See [Troubleshooting](troubleshooting.md) for common issues
 

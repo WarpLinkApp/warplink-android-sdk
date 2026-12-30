@@ -96,6 +96,18 @@ internal class DeferredCheckCoordinator {
     }
 
     /**
+     * Runs [block] once no check is in flight: at once when none is, otherwise
+     * when that check is answered, fails or is abandoned.
+     */
+    fun whenIdle(block: () -> Unit) {
+        val runNow = synchronized(lock) {
+            if (inFlight) parked.add { block() }
+            !inFlight
+        }
+        if (runNow) block()
+    }
+
+    /**
      * Abandons the check in flight, if any, and answers the callers parked on it
      * with success(null). Called by a reconfigure: leaving them queued would let
      * the abandoned check deliver its result to callers that parked on a later one.
